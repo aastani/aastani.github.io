@@ -1,259 +1,48 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fa" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0b1220" />
-    <meta
-      name="description"
-      content="آخرین قیمت ارز، طلا و بازارهای جهانی"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>قیمت لحظه‌ای بازار</title>
-    <link rel="stylesheet" href="./styles.css" />
-    <link rel="icon" type="image/x-icon" href="./images/favicon.ico" />
-    <link rel="manifest" href="./manifest.json" />
+    <meta name="description" content="قیمت دلار، تتر، طلا، سکه، بیت‌کوین و نفت به‌صورت لحظه‌ای" />
+    <meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14120f" media="(prefers-color-scheme: dark)" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="icon" href="images/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="images/icon-192.png" />
+    <link rel="preload" href="font/sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="font/medium.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preconnect" href="https://api.tgju.org" crossorigin />
+    <link rel="preconnect" href="https://api.bitbarg.com" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
   </head>
 
   <body>
-    <main class="page">
-      <header class="topbar">
-        <a class="brand" href="./" aria-label="صفحه اصلی قیمت بازار">
-          <span class="brand-mark" aria-hidden="true">ن</span>
-          <span class="brand-copy">
-            <strong>نبض بازار</strong>
-            <span>قیمت‌های امروز، یک‌جا</span>
-          </span>
-        </a>
-        <span class="live-badge"><span aria-hidden="true"></span> بازار</span>
-      </header>
-
-      <section class="intro" aria-labelledby="page-title">
-        <p class="eyebrow">نمای کلی بازار</p>
-        <h1 id="page-title">قیمت‌های لحظه‌ای</h1>
-        <p class="intro-copy">آخرین نرخ ارز، طلا و بازارهای جهانی</p>
-      </section>
-
-      <section class="market-panel" aria-label="قیمت‌ها">
-        <div class="panel-heading">
-          <div>
-            <h2>نرخ‌ها</h2>
-            <p id="update-time" class="update-time" role="status" aria-live="polite">
-              در حال دریافت قیمت‌ها…
-            </p>
+    <header class="top">
+      <div class="top-inner">
+        <div class="brand">
+          <h1>قیمت لحظه‌ای بازار</h1>
+          <p class="status" id="status" aria-live="polite">در حال دریافت…</p>
+        </div>
+        <div class="controls">
+          <div class="seg" role="group" aria-label="واحد پول">
+            <button type="button" data-unit="toman" aria-pressed="true">تومان</button>
+            <button type="button" data-unit="rial" aria-pressed="false">ریال</button>
           </div>
-          <button id="refresh" class="refresh-button" type="button">
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M20 7v5h-5M4 17v-5h5m-3.1-3A7 7 0 0 1 18.2 7L20 12M4 12l1.8 5a7 7 0 0 0 12.3-2" />
+          <button type="button" class="refresh" id="refresh" aria-label="بروزرسانی">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <span>به‌روزرسانی</span>
           </button>
         </div>
+      </div>
+    </header>
 
-        <div id="prices" class="price-grid" aria-live="polite">
-          <p class="loading-message">در حال بارگذاری قیمت‌ها…</p>
-        </div>
-      </section>
+    <main id="app" class="app"></main>
 
-      <footer class="page-footer">
-        <span>قیمت‌ها از منابع آنلاین دریافت می‌شوند.</span>
-        <span id="source-status"></span>
-      </footer>
-    </main>
+    <p class="foot">قیمت‌ها از tgju.org و bitbarg.com دریافت می‌شوند و ممکن است با بازار تفاوت داشته باشند.</p>
 
-    <script>
-      const pricesContainer = document.getElementById("prices");
-      const updateTime = document.getElementById("update-time");
-      const sourceStatus = document.getElementById("source-status");
-      const refreshButton = document.getElementById("refresh");
-
-      const tgjuUrl =
-        "https://api.tgju.org/v1/widget/tmp?keys=137203,137119,137138,137139,137140,137121,398096,137225,131400,524691,527833,527834";
-      const priceOrder = [
-        398096, 137203, 137119, 137225, 137121, 137138,
-        137139, 137140, 131400, 524691, 527833, 527834,
-      ];
-      const numberFormatter = new Intl.NumberFormat("fa-IR");
-
-      function formatPrice(value) {
-        const price = Number(value);
-        return Number.isFinite(price) ? numberFormatter.format(price) : "—";
-      }
-
-      function createPriceCard({
-        title,
-        price,
-        change,
-        direction,
-        icon,
-        unit: priceUnit,
-      }) {
-        const card = document.createElement("article");
-        card.className = "price-card";
-
-        const heading = document.createElement("div");
-        heading.className = "card-heading";
-
-        const iconWrap = document.createElement("span");
-        iconWrap.className = "asset-icon";
-        const image = document.createElement("img");
-        image.src = `./images/${icon}.png`;
-        image.alt = "";
-        image.width = 36;
-        image.height = 36;
-        image.loading = "lazy";
-        image.decoding = "async";
-        image.addEventListener("error", () => iconWrap.classList.add("icon-unavailable"), {
-          once: true,
-        });
-        iconWrap.append(image);
-
-        const name = document.createElement("h3");
-        name.className = "asset-name";
-        name.textContent = title;
-        heading.append(iconWrap, name);
-
-        const value = document.createElement("p");
-        value.className = "price-value";
-        value.textContent = formatPrice(price);
-
-        const details = document.createElement("div");
-        details.className = "card-details";
-        const unit = document.createElement("span");
-        unit.className = "price-unit";
-        unit.textContent = priceUnit || "واحد منبع";
-        details.append(unit);
-
-        if (change !== undefined && change !== null && change !== "") {
-          const changeValue = document.createElement("span");
-          const isUp = direction === "high";
-          changeValue.className = `price-change ${isUp ? "up" : "down"}`;
-          changeValue.textContent = `${isUp ? "↗" : "↘"} ${change}%`;
-          details.append(changeValue);
-        }
-
-        card.append(heading, value, details);
-        return card;
-      }
-
-      function showMessage(message, className = "loading-message") {
-        pricesContainer.replaceChildren();
-        const text = document.createElement("p");
-        text.className = className;
-        text.textContent = message;
-        pricesContainer.append(text);
-      }
-
-      async function loadTgjuPrices() {
-        const response = await fetch(tgjuUrl);
-        if (!response.ok) {
-          throw new Error(`TGJU returned ${response.status}`);
-        }
-
-        const data = await response.json();
-        const indicators = data?.response?.indicators;
-        if (!Array.isArray(indicators)) {
-          throw new Error("TGJU response has no indicators");
-        }
-
-        const byId = new Map(
-          indicators.map((item) => [Number(item.item_id), item]),
-        );
-        const prices = [];
-        for (const id of priceOrder) {
-          const item = byId.get(id);
-          if (item) {
-            prices.push({
-              title: item.title || "بدون عنوان",
-              price: item.p,
-              change: item.dp,
-              direction: item.dt,
-              icon: id,
-            });
-          }
-        }
-
-        if (prices.length === 0) {
-          throw new Error("TGJU response contains no requested prices");
-        }
-        return prices;
-      }
-
-      async function loadTetherPrice() {
-        const response = await fetch("https://api.bitbarg.com/api/v1/currencies");
-        if (!response.ok) {
-          throw new Error(`Bitbarg returned ${response.status}`);
-        }
-
-        const data = await response.json();
-        const price = data?.result?.meta?.usdtPrice;
-        if (price === undefined || price === null) {
-          throw new Error("Bitbarg response has no USDT price");
-        }
-
-        return {
-          title: "تتر",
-          price,
-          icon: "tether",
-          unit: "تومان",
-        };
-      }
-
-      async function refreshPrices() {
-        refreshButton.disabled = true;
-        sourceStatus.textContent = "";
-        updateTime.textContent = "در حال دریافت قیمت‌ها…";
-        showMessage("در حال بارگذاری قیمت‌ها…");
-
-        const [tgjuResult, tetherResult] = await Promise.allSettled([
-          loadTgjuPrices(),
-          loadTetherPrice(),
-        ]);
-        const cards = [];
-        const failures = [];
-
-        if (tgjuResult.status === "fulfilled") {
-          cards.push(...tgjuResult.value);
-        } else {
-          failures.push("طلا و ارز");
-          console.error("TGJU price request failed:", tgjuResult.reason);
-        }
-        if (tetherResult.status === "fulfilled") {
-          cards.unshift(tetherResult.value);
-        } else {
-          failures.push("تتر");
-          console.error("Bitbarg price request failed:", tetherResult.reason);
-        }
-
-        if (cards.length > 0) {
-          const fragment = document.createDocumentFragment();
-          for (const card of cards) {
-            fragment.append(createPriceCard(card));
-          }
-          pricesContainer.replaceChildren(fragment);
-        }
-
-        if (tgjuResult.status === "rejected" && tetherResult.status === "rejected") {
-          showMessage(
-            "سرویس‌های قیمت پاسخ ندادند. ممکن است API موقتاً از دسترس خارج باشد یا مرورگر درخواست را به‌دلیل محدودیت CORS مسدود کرده باشد.",
-            "error-message",
-          );
-          updateTime.textContent = "قیمت‌ها به‌روز نشدند";
-          sourceStatus.textContent = "منابع ناموفق: TGJU و Bitbarg";
-        } else {
-          updateTime.textContent = `آخرین بررسی: ${new Intl.DateTimeFormat("fa-IR", {
-            hour: "2-digit",
-            minute: "2-digit",
-          }).format(new Date())}`;
-          sourceStatus.textContent = failures.length
-            ? `منبع ناموفق: ${failures.join(" و ")} (API یا CORS)`
-            : "همه منابع به‌روز هستند";
-        }
-
-        refreshButton.disabled = false;
-      }
-
-      refreshButton.addEventListener("click", refreshPrices);
-      refreshPrices();
-    </script>
+    <noscript><p class="foot">برای مشاهده قیمت‌ها جاوااسکریپت باید فعال باشد.</p></noscript>
+    <script src="app.js" defer></script>
   </body>
 </html>
