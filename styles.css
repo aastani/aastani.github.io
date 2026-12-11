@@ -25,6 +25,8 @@
   --flat-bg: #eeeae0;
   --shadow: 0 1px 2px rgba(60, 45, 10, 0.06);
   --sk: #ece7da;
+  --hdr: rgba(246, 243, 236, 0.82);
+  --grad: linear-gradient(160deg, #fdf7e6 0%, #f4eee0 38%, #ebeff0 100%);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -41,6 +43,8 @@
     --flat-bg: #2a261e;
     --shadow: none;
     --sk: #2a261e;
+    --hdr: rgba(20, 18, 15, 0.82);
+    --grad: linear-gradient(160deg, #1f1a10 0%, #15130f 42%, #101519 100%);
   }
 }
 
@@ -50,9 +54,16 @@
 html {
   -webkit-text-size-adjust: 100%;
 }
+html {
+  background: var(--bg);
+  background-image: var(--grad);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  min-height: 100%;
+}
 body {
   margin: 0;
-  background: var(--bg);
+  background: transparent;
   color: var(--text);
   font-family: "IRANSans", Tahoma, "Segoe UI", sans-serif;
   line-height: 1.6;
@@ -69,7 +80,9 @@ button {
   position: sticky;
   top: 0;
   z-index: 5;
-  background: var(--bg);
+  background: var(--hdr);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
   padding-top: env(safe-area-inset-top);
 }

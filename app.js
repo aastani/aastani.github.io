@@ -53,9 +53,9 @@
   function save(key, val) {
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
   }
-  function getJSON(url) {
+  function getJSON(url, ms) {
     var ctrl = typeof AbortController === "function" ? new AbortController() : null;
-    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, TIMEOUT_MS);
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, ms || TIMEOUT_MS);
     return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
       .then(function (r) {
         if (!r.ok) throw new Error("HTTP " + r.status);
@@ -113,7 +113,7 @@
 
   function addExtra(id, title) {
     if (rows[id]) return;
-    var def = { id: id, name: title || "—", img: "other", unit: "usd", group: EXTRA_GROUP, extra: true };
+    var def = { id: id, name: title || "—", img: "other", unit: "rial", group: EXTRA_GROUP, extra: true };
     ensureGroup(EXTRA_GROUP, groups).appendChild(makeRow(def));
   }
 
@@ -183,9 +183,31 @@
       data[id] = { p: it.p, dp: it.dp, dt: it.dt, title: it.title };
     });
   }
+  // قیمت تتر را از ساختارهای مختلف پاسخ bitbarg پیدا می‌کند
+  function findUsdt(node, depth) {
+    if (!node || typeof node !== "object" || depth > 6) return null;
+    var keys = Object.keys(node), i, k, v;
+    for (i = 0; i < keys.length; i++) {
+      k = keys[i];
+      if (/^(usdt|tether)[_-]?price(_?(toman|irt))?$/i.test(k) && !isNaN(num(node[k]))) return num(node[k]);
+    }
+    var sym = String(node.symbol || node.slug || node.code || node.name || "").toLowerCase();
+    if (sym === "usdt" || sym === "tether") {
+      var f = ["priceToman", "price_toman", "toman", "price", "last", "lastPrice"];
+      for (i = 0; i < f.length; i++) if (!isNaN(num(node[f[i]]))) return num(node[f[i]]);
+    }
+    for (i = 0; i < keys.length; i++) {
+      v = findUsdt(node[keys[i]], depth + 1);
+      if (v != null) return v;
+    }
+    return null;
+  }
   function applyBitbarg(res) {
-    var p = res && res.result && res.result.meta && res.result.meta.usdtPrice;
-    if (p == null) throw new Error("bad bitbarg data");
+    var p = findUsdt(res, 0);
+    if (p == null) {
+      if (window.console) console.warn("[getprices] قیمت تتر در پاسخ bitbarg پیدا نشد:", res);
+      throw new Error("bad bitbarg data");
+    }
     data.usdt = { p: p };
   }
 
@@ -197,9 +219,12 @@
 
     var jobs = [
       getJSON(TGJU_URL + TGJU_IDS.join(",")).then(applyTgju),
-      getJSON(BITBARG_URL).then(applyBitbarg),
+      getJSON(BITBARG_URL, 20000).then(applyBitbarg),
     ].map(function (p) {
-      return p.then(function () { return true; }, function () { return false; });
+      return p.then(function () { return true; }, function (e) {
+        if (window.console) console.warn("[getprices] خطا در دریافت:", e && e.message);
+        return false;
+      });
     });
 
     Promise.all(jobs).then(function (ok) {
@@ -211,13 +236,17 @@
         save(CACHE_KEY, { t: updatedAt, data: data });
       }
       paintAll();
+      if (!ok[1] && !data.usdt && rows.usdt) {
+        rows.usdt.root.classList.remove("loading");
+        rows.usdt.price.textContent = "—";
+      }
       Object.keys(rows).forEach(function (id) {
         // داده‌ی قدیمی (کش) کمرنگ می‌ماند تا زمانی که بروزرسانی موفق شود
         var failed = (id === "usdt" && !ok[1]) || (id !== "usdt" && !ok[0]);
         rows[id].root.classList.toggle("stale", failed && !!data[id]);
       });
       if (ok[0] && ok[1]) setStatus("آخرین بروزرسانی: " + timeText());
-      else if (okAny) setStatus("بخشی از قیمت‌ها دریافت نشد", true);
+      else if (okAny) setStatus(ok[0] ? "قیمت تتر دریافت نشد" : "قیمت‌های tgju دریافت نشد", true);
       else if (updatedAt) setStatus("اتصال برقرار نشد · آخرین داده: " + timeText(), true);
       else setStatus("اتصال برقرار نشد. دوباره تلاش کنید.", true);
     });
