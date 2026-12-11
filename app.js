@@ -202,13 +202,46 @@
     }
     return null;
   }
-  function applyBitbarg(res) {
+  function parseBitbarg(res) {
     var p = findUsdt(res, 0);
-    if (p == null) {
-      if (window.console) console.warn("[getprices] قیمت تتر در پاسخ bitbarg پیدا نشد:", res);
-      throw new Error("bad bitbarg data");
+    if (p == null) throw new Error("bad bitbarg data");
+    return p; // تومان
+  }
+  function parseNobitex(res) {
+    var p = num(res && res.lastTradePrice);
+    if (isNaN(p)) throw new Error("bad nobitex data");
+    return p / 10; // ریال -> تومان
+  }
+  function viaProxy(proxy) {
+    return function () { return proxy + encodeURIComponent(BITBARG_URL); };
+  }
+
+  // اگر bitbarg از دامنه‌ی سایت شما CORS را مسدود کند، به ترتیب منبع‌های بعدی امتحان می‌شوند.
+  var TETHER_SOURCES = [
+    { name: "bitbarg", url: function () { return BITBARG_URL; }, parse: parseBitbarg },
+    { name: "nobitex", url: function () { return "https://api.nobitex.ir/v3/orderbook/USDTIRT"; }, parse: parseNobitex },
+    { name: "proxy1", url: viaProxy("https://api.allorigins.win/raw?url="), parse: parseBitbarg },
+    { name: "proxy2", url: viaProxy("https://corsproxy.io/?url="), parse: parseBitbarg },
+  ];
+  var TETHER_PREF = "getprices.tsrc";
+
+  function fetchTether() {
+    var start = 0;
+    try { start = Math.max(0, TETHER_SOURCES.map(function (s) { return s.name; }).indexOf(localStorage.getItem(TETHER_PREF))); } catch (e) {}
+    var order = TETHER_SOURCES.slice(start).concat(TETHER_SOURCES.slice(0, start));
+    var i = 0;
+    function next() {
+      if (i >= order.length) return Promise.reject(new Error("tether: all sources failed"));
+      var src = order[i++];
+      return getJSON(src.url(), 8000).then(src.parse).then(function (p) {
+        data.usdt = { p: p };
+        try { localStorage.setItem(TETHER_PREF, src.name); } catch (e) {}
+      }, function (e) {
+        if (window.console) console.warn("[getprices] تتر از " + src.name + " دریافت نشد:", e && e.message);
+        return next();
+      });
     }
-    data.usdt = { p: p };
+    return next();
   }
 
   function refresh() {
@@ -219,7 +252,7 @@
 
     var jobs = [
       getJSON(TGJU_URL + TGJU_IDS.join(",")).then(applyTgju),
-      getJSON(BITBARG_URL, 20000).then(applyBitbarg),
+      fetchTether(),
     ].map(function (p) {
       return p.then(function () { return true; }, function (e) {
         if (window.console) console.warn("[getprices] خطا در دریافت:", e && e.message);
@@ -265,6 +298,28 @@
     });
   });
   refreshBtn.addEventListener("click", refresh);
+
+  var themeBtn = document.getElementById("theme");
+  var THEME_KEY = "getprices.theme";
+  var THEME_LABEL = { auto: "خودکار", light: "روشن", dark: "تیره" };
+  function themeNow() {
+    var t = document.documentElement.getAttribute("data-theme");
+    return t === "light" || t === "dark" ? t : "auto";
+  }
+  function showTheme() {
+    var m = themeNow();
+    themeBtn.setAttribute("data-mode", m);
+    themeBtn.setAttribute("aria-label", "تم: " + THEME_LABEL[m]);
+    themeBtn.title = "تم: " + THEME_LABEL[m];
+  }
+  themeBtn.addEventListener("click", function () {
+    var next = { auto: "light", light: "dark", dark: "auto" }[themeNow()];
+    if (next === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+    showTheme();
+  });
+  showTheme();
 
   var timer = setInterval(refresh, REFRESH_MS);
   document.addEventListener("visibilitychange", function () {

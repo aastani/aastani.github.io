@@ -1,5 +1,5 @@
 // کش ساده‌ی فایل‌های خود سایت (نه API) تا بازدیدهای بعدی فوری باز شوند و آفلاین هم پوسته نمایش داده شود.
-var CACHE = "getprices-v3";
+var CACHE = "getprices-v4";
 var FILES = [
   "./", "index.html", "styles.css", "app.js", "manifest.json",
   "font/sans.woff2", "font/medium.woff2", "images/icon.svg",
